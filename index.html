@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latulia | Cadastro de clientes</title>
+<style>
+:root{color-scheme:light;--ink:#202e28;--muted:#53615a;--green:#254b3b;--line:#d8dfd9;--paper:#fff;--cream:#f6f5ef}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px system-ui,sans-serif}
+header{background:var(--green);color:white;padding:34px max(22px,calc((100vw - 1120px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px}
+.brand{font:italic 25px Georgia,serif;color:#e8e1bf}h1{font:clamp(28px,5vw,47px) Georgia,serif;margin:7px 0 0}h2{font:26px Georgia,serif;margin:0 0 16px}
+main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fields{display:grid;gap:14px}.metrics{grid-template-columns:repeat(3,1fr);margin-bottom:22px}.metric,.panel,dialog{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px}.metric strong{display:block;color:var(--green);font:32px Georgia,serif;margin-top:7px}.metric span,small,.hint{color:var(--muted)}.panel{padding:22px}.filters{grid-template-columns:2fr repeat(3,1fr)}.fields{grid-template-columns:repeat(2,1fr)}.full{grid-column:1/-1}.toolbar,.row-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.toolbar{margin:16px 0}label{display:grid;gap:5px;font-weight:600}input,select,button{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:white;color:inherit;min-width:0}button{cursor:pointer;font-weight:650}button:hover{background:#edf2ed}.primary,.primary:hover{background:var(--green);color:white;border-color:var(--green)}header .primary{background:#eee8d1;color:var(--green);flex-shrink:0}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:12px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:.86rem;color:var(--muted)}td small{display:block;margin-top:4px}.empty{text-align:center;padding:26px}.hint{font-size:.9rem;margin:12px 0}dialog{width:min(680px,calc(100% - 24px));max-height:90vh;overflow:auto}dialog::backdrop{background:#14251ab0}fieldset{border:1px solid var(--line);border-radius:8px;margin:0;padding:12px}fieldset label{display:flex;align-items:center;font-weight:500;margin:6px 0}.error{color:#982c22;margin:10px 0}.status{min-height:24px;color:var(--green)}summary{cursor:pointer;font-weight:650}details{margin-top:20px}
+@media(max-width:740px){.filters{grid-template-columns:1fr 1fr}.metric,.panel{padding:12px}.metrics{gap:6px}header{flex-wrap:wrap}.metric span{font-size:.8rem}}
+@media(max-width:420px){.fields{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">Latulia</div><h1>Cadastro de clientes</h1></div><button class="primary" id="new">+ Novo cliente</button></header>
+<main>
+<p class="hint">Ferramenta da equipe Latulia. A base fica neste navegador e perfil. Para trazer cadastros da versão em arquivo, use o backup JSON.</p>
+<section class="metrics" aria-label="Resumo">
+<div class="metric"><span>Clientes cadastrados</span><strong id="total">0</strong></div>
+<div class="metric"><span>Aceitaram marketing</span><strong id="accepted">0</strong></div>
+<div class="metric"><span>Compraram nos últimos 30 dias</span><strong id="recent">0</strong></div>
+</section>
+<section class="panel">
+<h2>Base de clientes</h2>
+<div class="filters">
+<label>Buscar<input id="search" type="search" placeholder="Nome, telefone ou e-mail"></label>
+<label>Origem<select id="origin"><option value="">Todas</option></select></label>
+<label>Interesse<select id="interest"><option value="">Todos</option></select></label>
+<label>Segmento<select id="segment"><option value="">Todos</option><option value="recent">Comprou nos últimos 30 dias</option><option value="repeat">Comprou 2 vezes ou mais</option><option value="inactive">Sem comprar há 90 dias ou mais</option><option value="lead">Sem compra registrada</option><option value="birthday">Aniversário neste mês</option></select></label>
+</div>
+<div class="toolbar">
+<label>Canal da campanha<select id="channel"><option value="wa">WhatsApp</option><option value="email">E-mail</option></select></label>
+<button id="csv">Exportar lista autorizada (CSV)</button>
+</div>
+<div id="status" class="status" role="status"></div>
+<div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Origem e interesses</th><th>Última compra</th><th>Marketing</th><th>Ações</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<details>
+<summary>Backup e armazenamento</summary>
+<p class="hint">Os dados ficam neste navegador e perfil. Exporte backups regularmente e guarde-os em local de acesso restrito. Restaurar substitui a base atual.</p>
+<div class="toolbar"><button id="backup">Baixar backup JSON</button><button id="restore">Restaurar backup</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+</details>
+</main>
+<dialog id="editor">
+<h2 id="editorTitle">Novo cliente</h2>
+<form id="clientForm">
+<div class="fields">
+<label class="full">Nome<input name="name" maxlength="120" required></label>
+<label>WhatsApp com DDD<input name="phone" type="tel" maxlength="24" placeholder="(16) 99999-9999"></label>
+<label>E-mail<input name="email" type="email" maxlength="180"></label>
+<label>Origem<select name="origin"><option value="">Selecione</option><option>Instagram</option><option>Indicação</option><option>Google</option><option>Loja física</option><option>WhatsApp</option><option>Evento</option><option>Outro</option></select></label>
+<label>Cidade<input name="city" maxlength="80"></label>
+<label>Dia do aniversário<input name="day" type="number" min="1" max="31"></label>
+<label>Mês do aniversário<select name="month" id="months"><option value="">Selecione</option></select></label>
+<label class="full">Interesses<input name="interests" maxlength="250" placeholder="Categorias ou produtos, separados por vírgula"></label>
+<fieldset class="full"><legend>Aceite para marketing</legend>
+<p class="hint">Confirme com o cliente antes de marcar. “Quero receber ofertas e novidades da Latulia pelos canais que eu escolher. Posso cancelar a qualquer momento pelo mesmo canal.”</p>
+<label><input name="acceptWa" type="checkbox"> Cliente aceitou receber pelo WhatsApp</label>
+<label><input name="acceptEmail" type="checkbox"> Cliente aceitou receber por e-mail</label>
+<label>Onde o aceite foi registrado<input name="proof" maxlength="180" placeholder="Ex.: conversa de WhatsApp de 17/12"></label>
+<p id="consentHistory" class="hint"></p>
+</fieldset>
+</div>
+<p class="error" id="clientError" role="alert"></p>
+<div class="toolbar"><button class="primary" type="submit">Salvar cliente</button><button type="button" data-close>Cancelar</button></div>
+</form>
+</dialog>
+<dialog id="purchases">
+<h2 id="purchaseTitle"></h2>
+<ul id="history"></ul>
+<form id="purchaseForm">
+<div class="fields"><label>Data da compra<input name="date" type="date" required></label><label>Valor (R$), opcional<input name="value" type="number" min="0" max="100000000" step="0.01"></label><label class="full">Categoria ou referência do pedido<input name="category" maxlength="120"></label></div>
+<p class="error" id="purchaseError" role="alert"></p>
+<div class="toolbar"><button class="primary" type="submit">Adicionar compra</button><button type="button" data-close>Fechar</button></div>
+</form>
+</dialog>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const fields = get('clientForm').elements;
+const purchaseFields = get('purchaseForm').elements;
+const key = 'latulia-clientes-v1';
+const consentText = 'Quero receber ofertas e novidades da Latulia pelos canais que eu escolher. Posso cancelar a qualquer momento pelo mesmo canal.';
+const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const channels = ['wa','email'];
+const channelNames = {wa:'WhatsApp',email:'E-mail'};
+let customers = [];
+let editing;
+let purchasing;
+let storageReady = true;
+function localDate(date = new Date()) {
+  return [date.getFullYear(),date.getMonth()+1,date.getDate()].map(part => String(part).padStart(2,'0')).join('-');
+}
+const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const digits = value => String(value).replace(/\D/g,'');
+function phoneNumber(value) {
+  const number = digits(value);
+  return number.length >= 12 && number.startsWith('55') ? number.slice(2) : number;
+}
+function lastPurchase(customer) {
+  return customer.purchases.map(purchase => purchase.date).sort().at(-1);
+}
+function daysSince(date) {
+  return (Date.parse(localDate()) - Date.parse(date)) / 86400000;
+}
+function displayDate(date) {
+  return date ? date.slice(0,10).split('-').reverse().join('/') : '—';
+}
+function validDate(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(date);
+  return Number.isFinite(+parsed) && parsed.toISOString().slice(0,10) === date;
+}
+function validBirthday(day, month) {
+  return day === '' && month === '' || month !== '' && day !== '' &&
+    validDate('2000-' + month.padStart(2,'0') + '-' + day.padStart(2,'0'));
+}
+function allowed(customer, channel) {
+  const events = customer.consent.filter(event => event.channel === channel);
+  return Boolean((channel === 'wa' ? customer.phone : customer.email) && events.at(-1)?.allowed);
+}
+function duplicate(customer, list) {
+  return list.some(other => other.id !== customer.id &&
+    ((customer.phone && other.phone === customer.phone) || (customer.email && other.email === customer.email)));
+}
+function validBackup(data) {
+  if (data?.version !== 1 || !Array.isArray(data.customers)) return false;
+  const list = data.customers;
+  const strings = ['id','name','phone','email','city','origin','day','month'];
+  return list.every(customer => customer && strings.every(key => typeof customer[key] === 'string') &&
+    customer.id && customer.name.trim() && (customer.phone || customer.email) &&
+    (!customer.phone || /^\d{10,11}$/.test(customer.phone)) &&
+    (!customer.email || /^[^\s@]+@[^\s@]+$/.test(customer.email)) &&
+    validBirthday(customer.day,customer.month) &&
+    Array.isArray(customer.interests) && customer.interests.every(value => typeof value === 'string') &&
+    Array.isArray(customer.purchases) && customer.purchases.every(purchase => purchase &&
+      validDate(purchase.date) && purchase.date <= localDate() && typeof purchase.category === 'string' &&
+      (purchase.value === null || Number.isFinite(purchase.value) && purchase.value >= 0)) &&
+    Array.isArray(customer.consent) && customer.consent.every(event => event && channels.includes(event.channel) &&
+      typeof event.allowed === 'boolean' && typeof event.proof === 'string' && typeof event.text === 'string' &&
+      typeof event.at === 'string' && Number.isFinite(Date.parse(event.at)))) &&
+    new Set(list.map(customer => customer.id)).size === list.length &&
+    list.every(customer => !duplicate(customer,list));
+}
+try {
+  const raw = localStorage.getItem(key);
+  if (raw) {
+    const data = JSON.parse(raw);
+    if (!validBackup(data)) throw Error('Invalid data');
+    customers = data.customers;
+  }
+} catch {
+  storageReady = false;
+  get('status').textContent = 'Não foi possível ler a base local. Use um backup válido para recuperar os dados.';
+}
+function save(next, restore = false) {
+  if (!storageReady && !restore) throw Error('Recupere a base com um backup antes de cadastrar.');
+  try {
+    localStorage.setItem(key,JSON.stringify({version:1,customers:next}));
+  } catch {
+    throw Error('O navegador não conseguiu gravar a base. Verifique o armazenamento.');
+  }
+  customers = next;
+  storageReady = true;
+  render();
+}
+function filtered() {
+  const query = normalize(get('search').value);
+  const origin = get('origin').value;
+  const interest = get('interest').value;
+  const segment = get('segment').value;
+  return customers.filter(customer => {
+    const last = lastPurchase(customer);
+    const segments = {
+      recent: last && daysSince(last) <= 30,
+      repeat: customer.purchases.length >= 2,
+      inactive: last && daysSince(last) >= 90,
+      lead: !last,
+      birthday: Number(customer.month) === new Date().getMonth()+1
+    };
+    const matches = normalize([customer.name,customer.phone,customer.email].join(' ')).includes(query) ||
+      (digits(query).length >= 3 && /^[\d()+.\s-]+$/.test(query) && customer.phone.includes(phoneNumber(query)));
+    return matches && (!origin || customer.origin === origin) &&
+      (!interest || customer.interests.some(item => normalize(item) === interest)) &&
+      (!segment || segments[segment]);
+  }).sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+}
+function optionList(id, values, label) {
+  const select = get(id);
+  const current = select.value;
+  select.replaceChildren(new Option(label,''));
+  for (const [value,name] of values) select.add(new Option(name,value));
+  select.value = values.has(current) ? current : '';
+}
+function action(label, handle) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.addEventListener('click',handle);
+  return button;
+}
+function cell(row, title, subtitle) {
+  const td = row.insertCell();
+  td.textContent = title;
+  if (subtitle) {
+    const detail = document.createElement('small');
+    detail.textContent = subtitle;
+    td.append(detail);
+  }
+  return td;
+}
+function render() {
+  get('total').textContent = customers.length;
+  get('accepted').textContent = customers.filter(customer => channels.some(channel => allowed(customer,channel))).length;
+  get('recent').textContent = customers.filter(customer => daysSince(lastPurchase(customer)) <= 30).length;
+  optionList('origin',new Map(customers.filter(c => c.origin).map(c => [c.origin,c.origin])),'Todas');
+  optionList('interest',new Map(customers.flatMap(c => c.interests.map(item => [normalize(item),item]))),'Todos');
+  const table = get('rows');
+  table.replaceChildren();
+  for (const customer of filtered()) {
+    const row = table.insertRow();
+    cell(row,customer.name,[customer.phone,customer.email,customer.city].filter(Boolean).join(' · '));
+    cell(row,customer.origin || '—',customer.interests.join(', '));
+    cell(row,displayDate(lastPurchase(customer)),customer.purchases.length + ' compra(s)');
+    cell(row,channels.filter(channel => allowed(customer,channel)).map(channel => channelNames[channel]).join(', ') || 'Sem aceite');
+    cell(row,'').append(action('Editar',() => edit(customer)), ' ',action('Compras',() => showPurchases(customer.id)), ' ',
+      action('Excluir',() => {
+        if (!confirm('Excluir o cadastro de ' + customer.name + ' e seu histórico?')) return;
+        try {
+          save(customers.filter(item => item.id !== customer.id));
+          get('status').textContent = 'Cadastro excluído.';
+        } catch(error) { get('status').textContent = error.message; }
+      }));
+  }
+  if (!table.rows.length) {
+    const empty = cell(table.insertRow(),customers.length ? 'Nenhum cliente corresponde aos filtros.' : 'Cadastre o primeiro cliente para começar.');
+    empty.colSpan = 5;
+    empty.className = 'empty';
+  }
+}
+function edit(customer) {
+  editing = customer?.id;
+  get('clientForm').reset();
+  get('clientError').textContent = '';
+  get('editorTitle').textContent = customer ? 'Editar cliente' : 'Novo cliente';
+  get('consentHistory').textContent = '';
+  if (customer) {
+    for (const key of ['name','phone','email','city','origin','day','month']) fields[key].value = customer[key];
+    fields.interests.value = customer.interests.join(', ');
+    fields.acceptWa.checked = allowed(customer,'wa');
+    fields.acceptEmail.checked = allowed(customer,'email');
+    get('consentHistory').textContent = channels.map(channel => {
+      const event = customer.consent.filter(event => event.channel === channel).at(-1);
+      if (!event) return '';
+      return channelNames[channel] + ' · ' + (event.allowed ? 'Aceite' : 'Retirada') +
+        ' em ' + new Date(event.at).toLocaleDateString('pt-BR') + (event.proof ? ' · ' + event.proof : '');
+    }).filter(Boolean).join(' / ');
+  }
+  get('editor').showModal();
+}
+get('clientForm').addEventListener('submit',event => {
+  event.preventDefault();
+  const previous = customers.find(customer => customer.id === editing);
+  const customer = {id:editing || crypto.randomUUID(),consent:[...(previous?.consent || [])],purchases:previous?.purchases || []};
+  for (const key of ['name','phone','email','city','origin','day','month']) customer[key] = fields[key].value.trim();
+  customer.day = customer.day ? String(Number(customer.day)) : '';
+  customer.phone = phoneNumber(customer.phone);
+  customer.email = customer.email.toLowerCase();
+  customer.interests = [...new Map(fields.interests.value.split(',').map(item => item.trim()).filter(Boolean).map(item => [normalize(item),item])).values()];
+  try {
+    if (!customer.name || (!customer.phone && !customer.email)) throw Error('Informe o nome e pelo menos um meio de contato.');
+    if (fields.phone.value.trim() && !/^\d{10,11}$/.test(customer.phone)) throw Error('Informe um telefone brasileiro com DDD válido.');
+    if (!validBirthday(customer.day,customer.month)) throw Error('Informe um dia e um mês válidos, ou deixe ambos em branco.');
+    if (duplicate(customer,customers)) throw Error('Este telefone ou e-mail já pertence a outro cadastro.');
+    const proof = fields.proof.value.trim();
+    for (const [channel,field,target] of [['wa','acceptWa','phone'],['email','acceptEmail','email']]) {
+      const checked = fields[field].checked;
+      const wasAllowed = previous ? allowed(previous,channel) : false;
+      if (checked && !customer[target]) throw Error('Preencha o contato para registrar o aceite em ' + channelNames[channel] + '.');
+      const changedContact = previous && previous[target] !== customer[target];
+      if (checked && (!wasAllowed || changedContact) && !proof) throw Error('Informe onde o aceite para o contato foi registrado.');
+      if (checked !== wasAllowed || checked && changedContact) {
+        customer.consent.push({channel,allowed:checked,proof,at:new Date().toISOString(),text:consentText});
+      }
+    }
+    save(previous ? customers.map(item => item.id === customer.id ? customer : item) : [...customers,customer]);
+    get('editor').close();
+    get('status').textContent = 'Cadastro salvo.';
+  } catch(error) { get('clientError').textContent = error.message; }
+});
+function showPurchases(id) {
+  purchasing = id;
+  const customer = customers.find(item => item.id === id);
+  get('purchaseTitle').textContent = 'Compras de ' + customer.name;
+  const history = get('history');
+  history.replaceChildren();
+  for (const purchase of [...customer.purchases].sort((a,b) => b.date.localeCompare(a.date))) {
+    const li = document.createElement('li');
+    li.textContent = [displayDate(purchase.date),purchase.category,purchase.value === null ? '' : money.format(purchase.value)].filter(Boolean).join(' · ');
+    li.append(' ', action('Remover',() => {
+      if (!confirm('Remover esta compra do histórico?')) return;
+      try {
+        save(customers.map(item => item.id === id ? {...item,purchases:item.purchases.filter(entry => entry !== purchase)} : item));
+        showPurchases(id);
+      } catch(error) { get('purchaseError').textContent = error.message; }
+    }));
+    history.append(li);
+  }
+  if (!history.children.length) {
+    const li = document.createElement('li');
+    li.textContent = 'Nenhuma compra registrada.';
+    history.append(li);
+  }
+  get('purchaseForm').reset();
+  get('purchaseError').textContent = '';
+  purchaseFields.date.value = purchaseFields.date.max = localDate();
+  if (!get('purchases').open) get('purchases').showModal();
+}
+get('purchaseForm').addEventListener('submit',event => {
+  event.preventDefault();
+  const purchase = {date:purchaseFields.date.value,category:purchaseFields.category.value.trim(),
+    value:purchaseFields.value.value === '' ? null : purchaseFields.value.valueAsNumber};
+  try {
+    if (!validDate(purchase.date) || purchase.date > localDate()) throw Error('Informe uma data de compra válida.');
+    save(customers.map(item => item.id === purchasing ? {...item,purchases:[...item.purchases,purchase]} : item));
+    showPurchases(purchasing);
+    get('status').textContent = 'Compra registrada.';
+  } catch(error) { get('purchaseError').textContent = error.message; }
+});
+function download(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content],{type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),2000);
+}
+function csvValue(value) {
+  const text = String(value ?? '');
+  const safe = /^[\s]*[=+\-@]|^[\t\r\n]/.test(text) ? "'" + text : text;
+  return '"' + safe.replaceAll('"','""') + '"';
+}
+get('csv').onclick = () => {
+  const channel = get('channel').value;
+  const list = filtered().filter(customer => allowed(customer,channel));
+  if (!list.length) {
+    get('status').textContent = 'Nenhum cliente nos filtros atuais tem aceite para ' + channelNames[channel] + '.';
+    return;
+  }
+  const lines = [['Nome',channelNames[channel],'Origem','Cidade','Interesses','Última compra'],
+    ...list.map(customer => [customer.name,channel === 'wa' ? '55' + customer.phone : customer.email,
+      customer.origin,customer.city,customer.interests.join(', '),lastPurchase(customer)])];
+  download('Latulia_Campanha_' + channelNames[channel] + '_' + localDate() + '.csv',
+    '\uFEFF' + lines.map(line => line.map(csvValue).join(';')).join('\r\n'),'text/csv;charset=utf-8');
+  get('status').textContent = list.length + ' contato(s) autorizado(s) exportado(s).';
+};
+get('backup').onclick = () => {
+  if (!storageReady) {
+    get('status').textContent = 'A base local não pôde ser lida.';
+    return;
+  }
+  download('Latulia_Backup_' + localDate() + '.json',JSON.stringify({version:1,customers},null,2),'application/json');
+};
+get('restore').onclick = () => get('file').click();
+get('file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!validBackup(data)) throw Error('Selecione um backup válido do cadastro Latulia.');
+    if (!confirm('Substituir a base local por este backup com ' + data.customers.length + ' cadastro(s)?')) return;
+    save(data.customers,true);
+    get('status').textContent = 'Backup restaurado. Confira os aceites antes de exportar uma campanha.';
+  } catch(error) { get('status').textContent = error.message; }
+  finally { event.target.value = ''; }
+};
+const monthFormat = new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'});
+for (let index=0; index<12; index++) {
+  get('months').add(new Option(monthFormat.format(Date.UTC(2020,index,1)),String(index+1)));
+}
+get('new').onclick = () => edit();
+get('search').oninput = render;
+for (const id of ['origin','interest','segment']) get(id).onchange = render;
+for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
+render();
+</script>
+</body>
+</html>
