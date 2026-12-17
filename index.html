@@ -15,9 +15,19 @@ main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fiel
 </style>
 </head>
 <body>
-<header><div><div class="brand">Latulia</div><h1>Cadastro de clientes</h1></div><button class="primary" id="new">+ Novo cliente</button></header>
-<main>
-<p class="hint">Ferramenta da equipe Latulia. A base fica neste navegador e perfil. Para trazer cadastros da versão em arquivo, use o backup JSON.</p>
+<header><div><div class="brand">Latulia</div><h1>Cadastro de clientes</h1></div><button class="primary" id="new" hidden>+ Novo cliente</button></header>
+<section id="access" class="panel" style="max-width:460px;margin:24px auto">
+<h2>Acesso da equipe</h2>
+<form id="login">
+<label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+<label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+<div class="toolbar"><button class="primary">Entrar</button></div>
+</form>
+<div id="loginStatus" class="error" role="alert"></div>
+</section>
+<main id="workspace" hidden>
+<div class="toolbar"><button id="refresh">Atualizar cadastros</button><button id="logout">Sair</button></div>
+<p class="hint">Base online da equipe Latulia. Use Atualizar cadastros para consultar alterações feitas em outros aparelhos.</p>
 <section class="metrics" aria-label="Resumo">
 <div class="metric"><span>Clientes cadastrados</span><strong id="total">0</strong></div>
 <div class="metric"><span>Aceitaram marketing</span><strong id="accepted">0</strong></div>
@@ -40,8 +50,8 @@ main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fiel
 </section>
 <details>
 <summary>Backup e armazenamento</summary>
-<p class="hint">Os dados ficam neste navegador e perfil. Exporte backups regularmente e guarde-os em local de acesso restrito. Restaurar substitui a base atual.</p>
-<div class="toolbar"><button id="backup">Baixar backup JSON</button><button id="restore">Restaurar backup</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+<p class="hint">Exporte backups e guarde-os em local de acesso restrito. A importação de backup está disponível quando a base online está vazia.</p>
+<div class="toolbar"><button id="backup">Baixar backup JSON</button><button id="restore">Importar backup</button><input type="file" id="file" accept=".json,application/json" hidden></div>
 </details>
 </main>
 <dialog id="editor">
@@ -82,7 +92,9 @@ main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fiel
 const get = id => document.getElementById(id);
 const fields = get('clientForm').elements;
 const purchaseFields = get('purchaseForm').elements;
-const key = 'latulia-clientes-v1';
+const projectUrl = 'https://nfusegqjnuzzjwuhncyo.supabase.co';
+const publishableKey = 'sb_publishable_FkC8zwkFryaD8qqWJ0BDjA_Rh1bG1jB';
+const endpoint = '/rest/v1/latulia_base?id=eq.1&select=revision,payload';
 const consentText = 'Quero receber ofertas e novidades da Latulia pelos canais que eu escolher. Posso cancelar a qualquer momento pelo mesmo canal.';
 const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const channels = ['wa','email'];
@@ -90,7 +102,10 @@ const channelNames = {wa:'WhatsApp',email:'E-mail'};
 let customers = [];
 let editing;
 let purchasing;
-let storageReady = true;
+let accessToken;
+let revision;
+let saving = false;
+let reading = false;
 function localDate(date = new Date()) {
   return [date.getFullYear(),date.getMonth()+1,date.getDate()].map(part => String(part).padStart(2,'0')).join('-');
 }
@@ -145,28 +160,101 @@ function validBackup(data) {
     new Set(list.map(customer => customer.id)).size === list.length &&
     list.every(customer => !duplicate(customer,list));
 }
-try {
-  const raw = localStorage.getItem(key);
-  if (raw) {
-    const data = JSON.parse(raw);
-    if (!validBackup(data)) throw Error('Invalid data');
-    customers = data.customers;
-  }
-} catch {
-  storageReady = false;
-  get('status').textContent = 'Não foi possível ler a base local. Use um backup válido para recuperar os dados.';
-}
-function save(next, restore = false) {
-  if (!storageReady && !restore) throw Error('Recupere a base com um backup antes de cadastrar.');
+async function request(path, options = {}) {
+  let response;
   try {
-    localStorage.setItem(key,JSON.stringify({version:1,customers:next}));
+    response = await fetch(projectUrl + path, {
+      ...options,
+      cache:'no-store',
+      headers:{
+        apikey:publishableKey,
+        'Content-Type':'application/json',
+        ...(accessToken ? {Authorization:'Bearer ' + accessToken} : {}),
+        ...options.headers
+      }
+    });
   } catch {
-    throw Error('O navegador não conseguiu gravar a base. Verifique o armazenamento.');
+    throw Error('Falha de conexão. Verifique a internet e atualize a base antes de tentar novamente.');
   }
-  customers = next;
-  storageReady = true;
+  if (!response.ok) {
+    if (path.startsWith('/auth/')) throw Error('Não foi possível entrar. Confira o e-mail e a senha.');
+    if (response.status === 401) throw Error('Sessão expirada. Saia e entre novamente.');
+    if (response.status === 403) throw Error('Este usuário ainda não está autorizado a acessar a base.');
+    throw Error('Não foi possível acessar a base online. Confira a configuração do projeto.');
+  }
+  return response.json();
+}
+function applyBase(rows) {
+  const row = rows[0];
+  if (!row) throw Error('Seu usuário ainda não tem acesso à base da Latulia.');
+  if (!validBackup(row.payload)) throw Error('A base online está com dados inválidos.');
+  revision = row.revision;
+  customers = row.payload.customers;
   render();
 }
+async function refresh() {
+  if (reading || saving || get('editor').open || get('purchases').open) throw Error('Aguarde a operação em andamento.');
+  reading = true;
+  get('workspace').inert = get('new').disabled = true;
+  try {
+    applyBase(await request(endpoint));
+  } finally {
+    reading = false;
+    get('workspace').inert = get('new').disabled = false;
+  }
+}
+async function save(next) {
+  if (saving || reading) throw Error('Aguarde a operação em andamento.');
+  if (revision == null) throw Error('Feche esta tela e clique em Atualizar cadastros para tentar novamente.');
+  saving = true;
+  try {
+    const rows = await request(endpoint + '&revision=eq.' + revision, {
+      method:'PATCH',
+      headers:{Prefer:'return=representation'},
+      body:JSON.stringify({revision:revision+1,payload:{version:1,customers:next}})
+    });
+    if (!rows.length) throw Error('A base mudou em outro aparelho. Feche esta tela, atualize os cadastros e repita a alteração.');
+    applyBase(rows);
+  } catch(error) {
+    revision = undefined;
+    throw error;
+  } finally {
+    saving = false;
+  }
+}
+get('login').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  get('loginStatus').textContent = 'Entrando…';
+  try {
+    const session = await request('/auth/v1/token?grant_type=password',{
+      method:'POST',
+      body:JSON.stringify({email:form.elements.email.value.trim(),password:form.elements.password.value})
+    });
+    accessToken = session.access_token;
+    await refresh();
+    form.reset();
+    get('access').hidden = true;
+    get('workspace').hidden = get('new').hidden = false;
+  } catch(error) {
+    accessToken = undefined;
+    get('loginStatus').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+get('logout').onclick = () => {
+  if (saving || reading) return;
+  window.location.reload();
+};
+get('refresh').onclick = async () => {
+  try {
+    await refresh();
+    get('status').textContent = 'Cadastros atualizados.';
+  } catch(error) { get('status').textContent = error.message; }
+};
 function filtered() {
   const query = normalize(get('search').value);
   const origin = get('origin').value;
@@ -226,10 +314,10 @@ function render() {
     cell(row,displayDate(lastPurchase(customer)),customer.purchases.length + ' compra(s)');
     cell(row,channels.filter(channel => allowed(customer,channel)).map(channel => channelNames[channel]).join(', ') || 'Sem aceite');
     cell(row,'').append(action('Editar',() => edit(customer)), ' ',action('Compras',() => showPurchases(customer.id)), ' ',
-      action('Excluir',() => {
+      action('Excluir',async () => {
         if (!confirm('Excluir o cadastro de ' + customer.name + ' e seu histórico?')) return;
         try {
-          save(customers.filter(item => item.id !== customer.id));
+          await save(customers.filter(item => item.id !== customer.id));
           get('status').textContent = 'Cadastro excluído.';
         } catch(error) { get('status').textContent = error.message; }
       }));
@@ -260,7 +348,7 @@ function edit(customer) {
   }
   get('editor').showModal();
 }
-get('clientForm').addEventListener('submit',event => {
+get('clientForm').addEventListener('submit',async event => {
   event.preventDefault();
   const previous = customers.find(customer => customer.id === editing);
   const customer = {id:editing || crypto.randomUUID(),consent:[...(previous?.consent || [])],purchases:previous?.purchases || []};
@@ -285,7 +373,7 @@ get('clientForm').addEventListener('submit',event => {
         customer.consent.push({channel,allowed:checked,proof,at:new Date().toISOString(),text:consentText});
       }
     }
-    save(previous ? customers.map(item => item.id === customer.id ? customer : item) : [...customers,customer]);
+    await save(previous ? customers.map(item => item.id === customer.id ? customer : item) : [...customers,customer]);
     get('editor').close();
     get('status').textContent = 'Cadastro salvo.';
   } catch(error) { get('clientError').textContent = error.message; }
@@ -299,10 +387,10 @@ function showPurchases(id) {
   for (const purchase of [...customer.purchases].sort((a,b) => b.date.localeCompare(a.date))) {
     const li = document.createElement('li');
     li.textContent = [displayDate(purchase.date),purchase.category,purchase.value === null ? '' : money.format(purchase.value)].filter(Boolean).join(' · ');
-    li.append(' ', action('Remover',() => {
+    li.append(' ', action('Remover',async () => {
       if (!confirm('Remover esta compra do histórico?')) return;
       try {
-        save(customers.map(item => item.id === id ? {...item,purchases:item.purchases.filter(entry => entry !== purchase)} : item));
+        await save(customers.map(item => item.id === id ? {...item,purchases:item.purchases.filter(entry => entry !== purchase)} : item));
         showPurchases(id);
       } catch(error) { get('purchaseError').textContent = error.message; }
     }));
@@ -318,13 +406,13 @@ function showPurchases(id) {
   purchaseFields.date.value = purchaseFields.date.max = localDate();
   if (!get('purchases').open) get('purchases').showModal();
 }
-get('purchaseForm').addEventListener('submit',event => {
+get('purchaseForm').addEventListener('submit',async event => {
   event.preventDefault();
   const purchase = {date:purchaseFields.date.value,category:purchaseFields.category.value.trim(),
     value:purchaseFields.value.value === '' ? null : purchaseFields.value.valueAsNumber};
   try {
     if (!validDate(purchase.date) || purchase.date > localDate()) throw Error('Informe uma data de compra válida.');
-    save(customers.map(item => item.id === purchasing ? {...item,purchases:[...item.purchases,purchase]} : item));
+    await save(customers.map(item => item.id === purchasing ? {...item,purchases:[...item.purchases,purchase]} : item));
     showPurchases(purchasing);
     get('status').textContent = 'Compra registrada.';
   } catch(error) { get('purchaseError').textContent = error.message; }
@@ -342,7 +430,9 @@ function csvValue(value) {
   const safe = /^[\s]*[=+\-@]|^[\t\r\n]/.test(text) ? "'" + text : text;
   return '"' + safe.replaceAll('"','""') + '"';
 }
-get('csv').onclick = () => {
+get('csv').onclick = async () => {
+  try { await refresh(); }
+  catch(error) { get('status').textContent = error.message; return; }
   const channel = get('channel').value;
   const list = filtered().filter(customer => allowed(customer,channel));
   if (!list.length) {
@@ -357,8 +447,8 @@ get('csv').onclick = () => {
   get('status').textContent = list.length + ' contato(s) autorizado(s) exportado(s).';
 };
 get('backup').onclick = () => {
-  if (!storageReady) {
-    get('status').textContent = 'A base local não pôde ser lida.';
+  if (revision == null) {
+    get('status').textContent = 'Atualize os cadastros antes de gerar o backup.';
     return;
   }
   download('Latulia_Backup_' + localDate() + '.json',JSON.stringify({version:1,customers},null,2),'application/json');
@@ -370,9 +460,11 @@ get('file').onchange = async event => {
   try {
     const data = JSON.parse(await file.text());
     if (!validBackup(data)) throw Error('Selecione um backup válido do cadastro Latulia.');
-    if (!confirm('Substituir a base local por este backup com ' + data.customers.length + ' cadastro(s)?')) return;
-    save(data.customers,true);
-    get('status').textContent = 'Backup restaurado. Confira os aceites antes de exportar uma campanha.';
+    await refresh();
+    if (customers.length) throw Error('A importação está disponível apenas quando a base online está vazia.');
+    if (!confirm('Importar ' + data.customers.length + ' cadastro(s) para a base online?')) return;
+    await save(data.customers);
+    get('status').textContent = 'Backup importado. Confira os aceites antes de exportar uma campanha.';
   } catch(error) { get('status').textContent = error.message; }
   finally { event.target.value = ''; }
 };
