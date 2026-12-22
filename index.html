@@ -13,6 +13,22 @@ main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fiel
 @media(max-width:740px){.filters{grid-template-columns:1fr 1fr}.metric,.panel{padding:12px}.metrics{gap:6px}header{flex-wrap:wrap}.metric span{font-size:.8rem}}
 @media(max-width:420px){.fields{grid-template-columns:1fr}.identity{gap:12px}.filters{grid-template-columns:1fr}}
 :focus-visible{outline:2px solid #ff9b97;outline-offset:2px}#access{width:calc(100% - 44px)}
+
+.birthdays {margin-bottom:18px;border-left:4px solid #b83832}
+.birthdays h2 {margin:0}
+.birthdays .toolbar {margin:0;justify-content:space-between}
+#birthdayNames {line-height:1.6;overflow-wrap:anywhere;max-height:9em;overflow:auto;margin:10px 0 0}
+#daySummary {margin-bottom:18px}
+#daySummary .metrics {margin:12px 0 0}
+#daySummary .metric {background:#191919}
+#visitHistory {padding:0;list-style:none}
+#visitHistory li {padding:12px 0;border-bottom:1px solid var(--line)}
+#visitHistory button {margin:6px 8px 0 0}
+@media(max-width:520px){
+  #daySummary .metrics {grid-template-columns:1fr}
+  #daySummary .metric {display:flex;align-items:center;justify-content:space-between}
+  #daySummary .metric strong {margin:0;font-size:24px}
+}
 </style>
 </head>
 <body>
@@ -29,6 +45,22 @@ main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fiel
 <main id="workspace" hidden>
 <div class="toolbar"><button id="refresh">Atualizar cadastros</button><button id="logout">Sair</button></div>
 <p class="hint">Base online da equipe Latulia. Use Atualizar cadastros para consultar alterações feitas em outros aparelhos.</p>
+<section class="panel birthdays" aria-labelledby="birthdayTitle">
+  <div class="toolbar">
+    <h2 id="birthdayTitle">Aniversariantes de hoje</h2>
+    <button type="button" id="birthdayFilter" hidden>Ver contatos</button>
+  </div>
+  <p id="birthdayNames" aria-live="polite"></p>
+</section>
+<section id="daySummary" class="panel">
+  <h2 id="dayHeading">Movimento de hoje</h2>
+  <div class="metrics">
+    <div class="metric"><span>Visitas registradas</span><strong id="groups">0</strong></div>
+    <div class="metric"><span>Acompanhantes</span><strong id="companions">0</strong></div>
+    <div class="metric"><span>Total de pessoas</span><strong id="people">0</strong></div>
+  </div>
+  <p class="hint">Registre cada grupo uma vez. Cada visita soma o titular e seus acompanhantes.</p>
+</section>
 <section class="metrics" aria-label="Resumo">
 <div class="metric"><span>Clientes cadastrados</span><strong id="total">0</strong></div>
 <div class="metric"><span>Aceitaram marketing</span><strong id="accepted">0</strong></div>
@@ -40,7 +72,7 @@ main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fiel
 <label>Buscar<input id="search" type="search" placeholder="Nome, telefone ou e-mail"></label>
 <label>Origem<select id="origin"><option value="">Todas</option></select></label>
 <label>Interesse<select id="interest"><option value="">Todos</option></select></label>
-<label>Segmento<select id="segment"><option value="">Todos</option><option value="recent">Comprou nos últimos 30 dias</option><option value="repeat">Comprou 2 vezes ou mais</option><option value="inactive">Sem comprar há 90 dias ou mais</option><option value="lead">Sem compra registrada</option><option value="birthday">Aniversário neste mês</option></select></label>
+<label>Segmento<select id="segment"><option value="">Todos</option><option value="recent">Comprou nos últimos 30 dias</option><option value="repeat">Comprou 2 vezes ou mais</option><option value="inactive">Sem comprar há 90 dias ou mais</option><option value="lead">Sem compra registrada</option><option value="today">Aniversário hoje</option><option value="birthday">Aniversário neste mês</option></select></label>
 </div>
 <div class="toolbar">
 <label>Canal da campanha<select id="channel"><option value="wa">WhatsApp</option><option value="email">E-mail</option></select></label>
@@ -66,6 +98,9 @@ main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fiel
 <label>Cidade<input name="city" maxlength="80"></label>
 <label>Dia do aniversário<input name="day" type="number" min="1" max="31"></label>
 <label>Mês do aniversário<select name="month" id="months"><option value="">Selecione</option></select></label>
+<label id="newGroup" class="full">Acompanhantes na visita de hoje
+<input name="guests" type="number" min="0" max="999999" step="1" inputmode="numeric" placeholder="Opcional">
+<small>Digite 0 se veio sozinho. Deixe em branco para cadastrar sem registrar visita.</small></label>
 <label class="full">Interesses<input name="interests" maxlength="250" placeholder="Categorias ou produtos, separados por vírgula"></label>
 <fieldset class="full"><legend>Aceite para marketing</legend>
 <p class="hint">Confirme com o cliente antes de marcar. “Quero receber ofertas e novidades da Latulia pelos canais que eu escolher. Posso cancelar a qualquer momento pelo mesmo canal.”</p>
@@ -78,6 +113,20 @@ main{max-width:1164px;margin:auto;padding:24px 22px 54px}.metrics,.filters,.fiel
 <p class="error" id="clientError" role="alert"></p>
 <div class="toolbar"><button class="primary" type="submit">Salvar cliente</button><button type="button" data-close>Cancelar</button></div>
 </form>
+</dialog>
+<dialog id="visits" aria-labelledby="visitName">
+<h2 id="visitName"></h2>
+<form id="visitForm">
+<div class="fields">
+<label>Data da visita<input type="date" name="visitDate" required></label>
+<label>Quantos vieram com o cliente?<input name="guests" type="number" required min="0" max="999999" step="1" inputmode="numeric" placeholder="0 se veio sozinho"></label>
+</div>
+<p class="hint" id="groupSize" aria-live="polite"></p>
+<div class="toolbar"><button class="primary" id="saveVisit">Registrar visita</button><button id="cancelVisit" type="button" hidden>Cancelar edição</button><button type="button" data-close>Fechar</button></div>
+<p class="error" id="visitError" role="alert"></p>
+</form>
+<h3>Histórico de visitas</h3>
+<ul id="visitHistory"></ul>
 </dialog>
 <dialog id="purchases">
 <h2 id="purchaseTitle"></h2>
@@ -152,6 +201,7 @@ function validBackup(data) {
     (!customer.email || /^[^\s@]+@[^\s@]+$/.test(customer.email)) &&
     validBirthday(customer.day,customer.month) &&
     Array.isArray(customer.interests) && customer.interests.every(value => typeof value === 'string') &&
+    (customer.visits === undefined || (Array.isArray(customer.visits) && customer.visits.every(validVisit))) &&
     Array.isArray(customer.purchases) && customer.purchases.every(purchase => purchase &&
       validDate(purchase.date) && purchase.date <= localDate() && typeof purchase.category === 'string' &&
       (purchase.value === null || Number.isFinite(purchase.value) && purchase.value >= 0)) &&
@@ -194,7 +244,7 @@ function applyBase(rows) {
   render();
 }
 async function refresh() {
-  if (reading || saving || get('editor').open || get('purchases').open) throw Error('Aguarde a operação em andamento.');
+  if (reading || saving || get('visits').open || get('editor').open || get('purchases').open) throw Error('Aguarde a operação em andamento.');
   reading = true;
   get('workspace').inert = get('new').disabled = true;
   try {
@@ -256,7 +306,42 @@ get('refresh').onclick = async () => {
     get('status').textContent = 'Cadastros atualizados.';
   } catch(error) { get('status').textContent = error.message; }
 };
-function filtered() {
+const birthdayCalendar = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit'
+});
+function calendarDay(date = new Date()) {
+  const label = birthdayCalendar.format(date);
+  const [day, month] = label.split('/').map(Number);
+  return {day, month, label};
+}
+function hasBirthday(customer, today) {
+  return Number(customer.day) === today.day && Number(customer.month) === today.month;
+}
+let displayedDay;
+function showBirthdays(today) {
+  displayedDay = today.label;
+  const names = customers.filter(customer => hasBirthday(customer, today))
+    .map(customer => customer.name).sort((a,b) => a.localeCompare(b,'pt-BR'));
+  get('birthdayTitle').textContent = 'Aniversariantes de hoje · ' + today.label + ' (' + names.length + ')';
+  get('birthdayNames').textContent = names.length ? names.join(' • ') : 'Nenhum aniversário cadastrado para hoje.';
+  const button = get('birthdayFilter');
+  const active = get('segment').value === 'today';
+  button.hidden = !names.length && !active;
+  button.textContent = active ? 'Ver todos os clientes' : 'Ver contatos';
+}
+get('birthdayFilter').onclick = () => {
+  for (const id of ['search','origin','interest']) get(id).value = '';
+  const segment = get('segment');
+  segment.value = segment.value === 'today' ? '' : 'today';
+  render();
+  segment.scrollIntoView({block:'center'});
+};
+function checkCalendar() {
+  if (!get('workspace').hidden && calendarDay().label !== displayedDay) render();
+}
+setInterval(checkCalendar, 30000);
+document.addEventListener('visibilitychange', checkCalendar);
+function filtered(today = calendarDay()) {
   const query = normalize(get('search').value);
   const origin = get('origin').value;
   const interest = get('interest').value;
@@ -268,7 +353,8 @@ function filtered() {
       repeat: customer.purchases.length >= 2,
       inactive: last && daysSince(last) >= 90,
       lead: !last,
-      birthday: Number(customer.month) === new Date().getMonth()+1
+      today: hasBirthday(customer, today),
+      birthday: Number(customer.month) === today.month
     };
     const matches = normalize([customer.name,customer.phone,customer.email].join(' ')).includes(query) ||
       (digits(query).length >= 3 && /^[\d()+.\s-]+$/.test(query) && customer.phone.includes(phoneNumber(query)));
@@ -300,7 +386,107 @@ function cell(row, title, subtitle) {
   }
   return td;
 }
+const visitClock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone:'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit'
+});
+function visitDay(date = new Date()) {
+  return visitClock.format(date);
+}
+function validVisit(visit) {
+  return visit && validDate(visit.date) && Number.isInteger(visit.guests) &&
+    visit.guests >= 0 && visit.guests <= 999999;
+}
+function visitSummary(list, date) {
+  let groups = 0;
+  let guests = 0;
+  for (const customer of list) {
+    for (const visit of customer.visits || []) {
+      if (visit.date !== date) continue;
+      groups++;
+      guests += visit.guests;
+    }
+  }
+  return {groups, guests, people:groups + guests};
+}
+const visitInputs = get('visitForm').elements;
+let visitCustomerId;
+let visitIndex = -1;
+function previewGroup() {
+  const input = visitInputs.guests;
+  get('groupSize').textContent = input.value && input.validity.valid
+    ? 'Total com o titular: ' + (input.valueAsNumber + 1)
+    : 'Conte apenas quem acompanhou o titular.';
+}
+visitInputs.guests.oninput = previewGroup;
+function prepareVisit(index = -1, visit) {
+  visitIndex = index;
+  visitInputs.visitDate.max = visitDay();
+  visitInputs.visitDate.value = visit?.date || visitDay();
+  visitInputs.guests.value = visit?.guests ?? '';
+  get('visitError').textContent = '';
+  get('saveVisit').textContent = visit ? 'Salvar alteração' : 'Registrar visita';
+  get('cancelVisit').hidden = !visit;
+  previewGroup();
+}
+get('cancelVisit').onclick = () => prepareVisit();
+async function storeVisits(visits) {
+  const dialog = get('visits');
+  dialog.inert = true;
+  try {
+    await save(customers.map(item => item.id === visitCustomerId ? {...item,visits} : item));
+    if (dialog.open) openVisits(visitCustomerId);
+  } catch(error) {
+    get('visitError').textContent = error.message;
+  } finally {
+    dialog.inert = false;
+  }
+}
+function openVisits(id) {
+  visitCustomerId = id;
+  const customer = customers.find(item => item.id === id);
+  const visits = customer.visits || [];
+  get('visitName').textContent = 'Visitas de ' + customer.name;
+  prepareVisit();
+  const history = get('visitHistory');
+  history.replaceChildren();
+  const entries = Array.from(visits.entries()).reverse().sort((a,b) => b[1].date.localeCompare(a[1].date));
+  for (const [index,visit] of entries) {
+    const li = document.createElement('li');
+    li.textContent = displayDate(visit.date) + ' · Acompanhantes: ' + visit.guests + ' · Total: ' + (1 + visit.guests);
+    li.append(document.createElement('br'), action('Editar',() => {
+      prepareVisit(index,visit);
+      visitInputs.guests.focus();
+    }),action('Excluir',() => {
+      if (confirm('Excluir esta visita de ' + displayDate(visit.date) + '?')) {
+        storeVisits(visits.filter((_,position) => position !== index));
+      }
+    }));
+    history.append(li);
+  }
+  if (!entries.length) history.textContent = 'Nenhuma visita registrada.';
+  if (!get('visits').open) get('visits').showModal();
+}
+get('visitForm').onsubmit = async event => {
+  event.preventDefault();
+  const visit = {date:visitInputs.visitDate.value,guests:visitInputs.guests.valueAsNumber};
+  if (!validVisit(visit) || visit.date > visitDay()) {
+    get('visitError').textContent = 'Confira a data e a quantidade de acompanhantes.';
+    return;
+  }
+  const customer = customers.find(item => item.id === visitCustomerId);
+  const visits = [...(customer.visits || [])];
+  if (visitIndex === -1) visits.push(visit);
+  else visits[visitIndex] = visit;
+  await storeVisits(visits);
+};
 function render() {
+  const totals = visitSummary(customers,visitDay());
+  get('dayHeading').textContent = 'Movimento de hoje · ' + displayDate(visitDay());
+  get('groups').textContent = totals.groups;
+  get('companions').textContent = totals.guests;
+  get('people').textContent = totals.people;
+  const today = calendarDay();
+  showBirthdays(today);
   get('total').textContent = customers.length;
   get('accepted').textContent = customers.filter(customer => channels.some(channel => allowed(customer,channel))).length;
   get('recent').textContent = customers.filter(customer => daysSince(lastPurchase(customer)) <= 30).length;
@@ -308,13 +494,13 @@ function render() {
   optionList('interest',new Map(customers.flatMap(c => c.interests.map(item => [normalize(item),item]))),'Todos');
   const table = get('rows');
   table.replaceChildren();
-  for (const customer of filtered()) {
+  for (const customer of filtered(today)) {
     const row = table.insertRow();
     cell(row,customer.name,[customer.phone,customer.email,customer.city].filter(Boolean).join(' · '));
     cell(row,customer.origin || '—',customer.interests.join(', '));
     cell(row,displayDate(lastPurchase(customer)),customer.purchases.length + ' compra(s)');
     cell(row,channels.filter(channel => allowed(customer,channel)).map(channel => channelNames[channel]).join(', ') || 'Sem aceite');
-    cell(row,'').append(action('Editar',() => edit(customer)), ' ',action('Compras',() => showPurchases(customer.id)), ' ',
+    cell(row,'').append(action('Visitas',() => openVisits(customer.id)), ' ',action('Editar',() => edit(customer)), ' ',action('Compras',() => showPurchases(customer.id)), ' ',
       action('Excluir',async () => {
         if (!confirm('Excluir o cadastro de ' + customer.name + ' e seu histórico?')) return;
         try {
@@ -332,6 +518,7 @@ function render() {
 function edit(customer) {
   editing = customer?.id;
   get('clientForm').reset();
+  get('newGroup').hidden = Boolean(customer);
   get('clientError').textContent = '';
   get('editorTitle').textContent = customer ? 'Editar cliente' : 'Novo cliente';
   get('consentHistory').textContent = '';
@@ -352,7 +539,7 @@ function edit(customer) {
 get('clientForm').addEventListener('submit',async event => {
   event.preventDefault();
   const previous = customers.find(customer => customer.id === editing);
-  const customer = {id:editing || crypto.randomUUID(),consent:[...(previous?.consent || [])],purchases:previous?.purchases || []};
+  const customer = {visits:previous?.visits || [],id:editing || crypto.randomUUID(),consent:[...(previous?.consent || [])],purchases:previous?.purchases || []};
   for (const key of ['name','phone','email','city','origin','day','month']) customer[key] = fields[key].value.trim();
   customer.day = customer.day ? String(Number(customer.day)) : '';
   customer.phone = phoneNumber(customer.phone);
@@ -373,6 +560,9 @@ get('clientForm').addEventListener('submit',async event => {
       if (checked !== wasAllowed || checked && changedContact) {
         customer.consent.push({channel,allowed:checked,proof,at:new Date().toISOString(),text:consentText});
       }
+    }
+    if (!previous && fields.guests.value !== '') {
+      customer.visits.push({date:visitDay(), guests:fields.guests.valueAsNumber});
     }
     await save(previous ? customers.map(item => item.id === customer.id ? customer : item) : [...customers,customer]);
     get('editor').close();
